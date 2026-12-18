@@ -1,0 +1,24 @@
+# Data (OCCI-owned, never published)
+data/
+
+# Trained models and all outputs
+outputs/
+*.rds
+*.RData
+.RData
+
+# R / RStudio
+.Rhistory
+.Rproj.user/
+.Ruserdata
+
+# renv: keep renv.lock, ignore the package library
+renv/library/
+renv/staging/
+renv/local/
+renv/python/
+
+# GeoPackage sidecar files
+*.gpkg-wal
+*.gpkg-shm
+*.gpkg

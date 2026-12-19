@@ -13,7 +13,7 @@ and compares them.
 
 The data belong to the Olds College Centre for Innovation (OCCI) and are **not** in this
 repository. Only the R code is published. To run the pipeline, put the three labelled
-GeoPackages in `data/raw/` (file names are set in `R/00_config.R`). `data/raw/` is
+GeoPackages and the zipped Steckler 2023 shapefile in `data/raw/` (file names are set in `R/00_config.R`). `data/raw/` is
 read-only: `01_import_clean.R` checks the MD5 of every raw file before and after import.
 
 ## Requirements
@@ -36,7 +36,8 @@ Open `agt4080_reta_r.Rproj` in RStudio (or `cd` to this folder) and run the scri
 | `R/06_evaluate_compare.R` | Precision, recall, F1, confusion matrices; McNemar and Wilcoxon tests |
 | `R/07_check_elevation.R` | Refit without elevation, to check it is not standing in for location |
 | `R/08_presentation_figures.R` | Charts and numbers for the class presentation |
-| `R/09_report_figures.R` | Figures, tables and numbers for the technical report |
+| `R/10_apply_steckler.R` | Apply the Field 15-16 yield models to the unlabelled Steckler 2023 harvest (described, not scored) |
+| `R/09_report_figures.R` | Figures, tables and numbers for the technical report (run after 10) |
 
 ```
 Rscript R/01_import_clean.R
@@ -47,12 +48,14 @@ Rscript R/05_train_xgb.R
 Rscript R/06_evaluate_compare.R
 Rscript R/07_check_elevation.R
 Rscript R/08_presentation_figures.R
+Rscript R/10_apply_steckler.R
 Rscript R/09_report_figures.R
 ```
 
 Training (04, 05) takes a few hours on a laptop. Settings shared by all scripts (paths,
 seed 42, class names, survey columns) are in `R/00_config.R`; model settings are in
-`R/learners.R`. Shared functions are in `R/utils.R` (data), `R/utils_train.R` (training)
+`R/learners.R`. Shared functions are in `R/utils.R` (data), `R/utils_features.R` (features, used by 02 and 10),
+`R/utils_train.R` (training)
 and `R/utils_figures.R` (chart style and the charts used by both 08 and 09).
 
 ## Outputs

@@ -83,6 +83,17 @@ surveys <- list(
   )
 )
 
+# A second field with no expert labels (10_apply_steckler.R). The Field 15-16 yield models are
+# applied to it as they are, so it is described, not scored. Same columns as surveys$yield$keep.
+steckler <- list(
+  file  = "Steckler_2023_SHP.zip",                               # raw shapefile, zipped
+  shp   = "Steckler_2023_SHP/Steckler_2023_Harvest_SHP.shp",
+  year  = 2023,
+  model = "yield",   # which Field 15-16 models to apply
+  thin  = 5          # logged 5 times a second with each reading repeated 5 times: keep every
+                     # 5th row, so points are 1 a second like Field 15-16
+)
+
 # Feature settings (02_features.R). Distances in metres, EPSG:32611.
 feat <- list(
   nb_radii   = c(10, 25),  # neighbourhood radii; the largest also sets the split buffer

@@ -54,7 +54,7 @@ for (k in keys) {
 }
 
 # Size on disk of the files this pipeline reads and writes (current file stems only)
-cur <- c(vapply(keys, stem, ""), stem_all, "raw_checksums")
+cur <- c(vapply(keys, stem, ""), stem_all, "raw_checksums", sprintf("steckler_%s_%d", steckler$model, steckler$year))
 size_mb <- function(dir, only_current = TRUE) {
   f <- list.files(dir, recursive = TRUE, full.names = TRUE)
   if (only_current) f <- f[Reduce(`|`, lapply(cur, function(p) startsWith(basename(f), p)))]
@@ -152,6 +152,9 @@ save_fig(plot_per_class(base = 9, lab_size = 2.7), "per_class", 6.5, 3.4)
 save_fig(plot_importance(base = 9, lab_size = 3.0), "importance_groups", 6.5, 3.3)
 save_fig(plot_confusion(base = 8.5, lab_size = 3.1, ncol = 2), "confusion_yield", 6.5, 2.7)
 
+st_sum <- file.path(paths$metrics, sprintf("steckler_%s_%d_summary.csv", steckler$model, steckler$year))
+st_dates <- with(read_csv(st_sum, col_types = cols(.default = "c")),
+                 day_range(as.Date(c(value[key == "date_first"], value[key == "date_last"]))))
 cat("Tables:\n")
 # ---------------------------------------------------------------- table: data sources
 save_tab(tibble::tribble(
@@ -163,7 +166,9 @@ save_tab(tibble::tribble(
   "Yield monitor data", "Secondary, sensor", "OCCI Smart Farm data vault (GreenStar 3 yield monitor)", dates[["yield"]],
   "Field 15-16", "Dry yield (bu/ac), moisture (%), speed, swath width, elevation",
   "Expert point labels", "Primary, manual annotation", "Labelled in QGIS in earlier work (Komarnisky & Karp, 2026)",
-  "Created before this project", "Every point of the three surveys", "Clean, operational error, local outlier"),
+  "Created before this project", "Every point of the three surveys", "Clean, operational error, local outlier",
+  "Steckler yield monitor data", "Secondary, sensor", "OCCI (yield monitor, model not recorded)", st_dates,
+  "Steckler field, about 126 ha", "Same yield columns as Field 15-16, no expert labels"),
   "data_sources")
 
 # ---------------------------------------------------------------- table: variables
@@ -302,5 +307,43 @@ perf <- ms |> mutate(first = !duplicated(task)) |> transmute(
   `Error precision` = d3(error_precision), `Error recall` = d3(error_recall))
 names(perf)[names(perf) == "fold"] <- "Fold mean \u00B1 SD"
 save_tab(perf, "performance")
+
+# ---------------------------------------------------------------- Steckler (10_apply_steckler.R)
+# An unlabelled field, so these describe what the models flag; none of them is a score.
+st_file <- function(what) file.path(paths$metrics, sprintf("steckler_%s_%d_%s.csv", steckler$model, steckler$year, what))
+if (file.exists(st_file("summary"))) {
+  ss <- read_csv(st_file("summary"), col_types = cols(.default = "c"))
+  sv <- setNames(ss$value, ss$key)
+  pc <- function(k) sprintf("%s%%", sv[[k]])
+  put("st_n_raw", comma(as.numeric(sv[["n_raw"]]))); put("st_n", comma(as.numeric(sv[["n_points"]])))
+  put("st_area", sprintf("%s ha", sv[["area_ha"]])); put("st_step", sprintf("%s m", sv[["median_step_m"]]))
+  put("st_dates", day_range(as.Date(c(sv[["date_first"]], sv[["date_last"]]))))
+  put("st_secs", sprintf("%.0f seconds", as.numeric(sv[["secs_features"]]) + as.numeric(sv[["secs_predict"]])))
+  for (k in grep("^(pct|edge20|turn|lowconf|agree|opfast|opslow|fast)_", names(sv), value = TRUE)) put(paste0("st_", k), pc(k))
+  put("st_fast_mph", sprintf("%.1f mph", as.numeric(sv[["fast_mph"]])))
+  bd <- read_csv(st_file("by_day"), show_col_types = FALSE)
+  late <- bd$survey_date >= as.Date("2023-09-13")
+  put("st_op_early_xgb", sprintf("%.0f to %.0f%%", min(bd$op_xgb_pct[!late]), max(bd$op_xgb_pct[!late])), "9 to 12 September")
+  put("st_op_late_xgb", sprintf("%.0f and %.0f%%", bd$op_xgb_pct[late][1], bd$op_xgb_pct[late][2]), "13 and 14 September")
+  put("st_fast_late", sprintf("%.0f and %.0f%%", bd$fast_pct[late][1], bd$fast_pct[late][2]))
+  dm <- read_csv(st_file("domain"), show_col_types = FALSE)
+  for (i in seq_len(nrow(dm))) put(paste0("st_out_", dm$feature[i]), sprintf("%.0f%%", dm$pct_outside[i]))
+  put("st_n_out_half", sum(dm$pct_outside >= 50), "raw values with half or more points outside the training range")
+  put("st_med_yield", sprintf("%.0f bu/ac", dm$steckler_median[dm$feature == "yld_vol_dry"]))
+
+  sp <- read_csv(st_file("predictions"), show_col_types = FALSE)
+  sx0 <- floor(min(sp$x) / 10) * 10; sy0 <- floor(min(sp$y) / 10) * 10
+  long <- bind_rows(lapply(c("rf", "xgb"), function(m) data.frame(
+    xr = sp$x - sx0, yr = sp$y - sy0, model = lab_model[[m]],
+    label = factor(sp[[paste0("pred_", m)]], classes))))
+  long$model <- factor(long$model, lab_model[c("rf", "xgb")])
+  long <- long[order(match(long$label, classes)), ]
+  sext <- c(max(long$xr), max(long$yr))
+  p_st <- ggplot(long, aes(xr, yr, colour = label, size = label)) + geom_point() +
+    facet_wrap(~model, nrow = 1) + scale_bar(200, x = 20, y = -45, size = 3) + class_scale(0.5, 2.6) +
+    coord_equal(xlim = c(0, sext[1]), ylim = c(-70, sext[2]), expand = FALSE, clip = "off") +
+    theme_map(9) + theme(legend.position = "top")
+  save_fig(p_st, "steckler", 6.5, 5.4)
+}
 
 write_numbers()
